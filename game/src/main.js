@@ -124,11 +124,18 @@ function haulKg() {
 function startCast() {
   const band = game.plan[game.castIndex];
   const cell = band >= 0 ? game.table[game.castIndex][band] : null;
-  const baitCount = game.gear.baits[game.bait] ?? 0;
+  let baitCount = game.gear.baits[game.bait] ?? 0;
   if (baitCount <= 0) {
-    game.cast = null;
-    announce('No bait left. Pick another bait in the planner.');
-    return;
+    // Fall back to a bait that still has stock instead of starting a dead cast.
+    const spare = BAITS.find((entry) => (game.gear.baits[entry.id] ?? 0) > 0);
+    if (!spare) {
+      game.cast = null;
+      game.screen = 'planner';
+      announce('No bait left. Restock in the shed.');
+      return;
+    }
+    game.bait = spare.id;
+    baitCount = game.gear.baits[spare.id];
   }
   game.gear.baits[game.bait] = baitCount - 1;
   game.cast = beginCast({

@@ -4,7 +4,7 @@
 import { BAITS, LINES, RODS, SEASON, SPOTS } from './config.js';
 import { SPECIES } from './fish.js';
 
-const SCRIPT = {
+export const SCRIPT = {
   cover: {
     day: 5,
     cash: 742.5,
@@ -23,20 +23,59 @@ const SCRIPT = {
     spot: 'hole',
   },
   fork: {
+    // Day 6 before the sale: the cash, hooks and kilos are the proof ledger after day 5, and the
+    // ghost is the best earlier auction (day 2). The haul is the day-6 catch from the season log.
     day: 6,
-    cash: 918.75,
-    hooks: 29,
-    scale: 71.4,
+    cash: 1051.9,
+    hooks: 26,
+    scale: 104.2,
     screen: 'market',
-    market: { chosen: 'auction', hammer: { perKg: 12.1, amount: 287.4 }, newBest: true },
-    ghost: { amount: 241.8, day: 4 },
+    market: { chosen: 'auction', hammer: { perKg: 13.06, amount: 287.4 }, newBest: true },
+    ghost: { amount: 241.8, day: 2 },
+    haul: [
+      { speciesId: 'bream', weight: 3.8 },
+      { speciesId: 'minnow', weight: 0.3 },
+      { speciesId: 'pike', weight: 3.4 },
+      { speciesId: 'carp', weight: 5.8 },
+      { speciesId: 'sturgeon', weight: 12.1 },
+      { speciesId: 'flounder', weight: 3.0 },
+    ],
   },
   proof: {
     day: 7,
-    cash: 1462.4,
-    hooks: 41,
-    scale: 96.3,
+    // Cash is startCash plus every order (60 + 1,439.30), and hooks and scale are the season
+    // log's fish count and kilos, so the verdict, the ledger and the title reconcile.
+    cash: 1499.3,
+    hooks: 38,
+    scale: 159.4,
     screen: 'proof',
+    // 38 fish, 159.4 kg: each day's weights sum exactly to that day's ledger catch, and the
+    // wholesale orders pay the flat 40 kg contract while each auction is 22 kg times its hammer.
+    seasonLog: [
+      { speciesId: 'bream', weight: 3.7 }, { speciesId: 'minnow', weight: 1.6 }, { speciesId: 'perch', weight: 2.4 },
+      { speciesId: 'pike', weight: 4.6 }, { speciesId: 'carp', weight: 4.0 }, { speciesId: 'bream', weight: 1.5 },
+      { speciesId: 'eel', weight: 1.6 }, { speciesId: 'flounder', weight: 2.9 }, { speciesId: 'sturgeon', weight: 8.6 },
+      { speciesId: 'perch', weight: 0.3 }, { speciesId: 'pike', weight: 3.6 }, { speciesId: 'carp', weight: 3.7 },
+      { speciesId: 'bream', weight: 1.2 }, { speciesId: 'sturgeon', weight: 12.6 }, { speciesId: 'minnow', weight: 1.2 },
+      { speciesId: 'eel', weight: 2.8 }, { speciesId: 'bream', weight: 3.3 }, { speciesId: 'flounder', weight: 5.4 },
+      { speciesId: 'pike', weight: 4.8 }, { speciesId: 'sturgeon', weight: 10.3 }, { speciesId: 'perch', weight: 2.4 },
+      { speciesId: 'carp', weight: 5.9 }, { speciesId: 'bream', weight: 3.4 }, { speciesId: 'pike', weight: 5.8 },
+      { speciesId: 'eel', weight: 2.8 }, { speciesId: 'flounder', weight: 3.8 }, { speciesId: 'bream', weight: 3.8 },
+      { speciesId: 'minnow', weight: 0.3 }, { speciesId: 'pike', weight: 3.4 }, { speciesId: 'carp', weight: 5.8 },
+      { speciesId: 'sturgeon', weight: 12.1 }, { speciesId: 'flounder', weight: 3.0 }, { speciesId: 'perch', weight: 2.8 },
+      { speciesId: 'eel', weight: 3.3 }, { speciesId: 'bream', weight: 3.8 }, { speciesId: 'flounder', weight: 6.0 },
+      { speciesId: 'pike', weight: 5.4 }, { speciesId: 'carp', weight: 5.5 },
+    ],
+    payouts: [
+      { day: 1, fish: 4, kg: 12.3, choice: 'wholesale', amount: 160, note: '40 kg contract' },
+      { day: 2, fish: 5, kg: 18.6, choice: 'auction', amount: 241.8, note: '22 kg · hammer $10.99/kg' },
+      { day: 3, fish: 5, kg: 21.4, choice: 'wholesale', amount: 160, note: '40 kg contract' },
+      { day: 4, fish: 6, kg: 27.8, choice: 'auction', amount: 226.4, note: '22 kg · hammer $10.29/kg' },
+      { day: 5, fish: 6, kg: 24.1, choice: 'auction', amount: 203.7, note: '22 kg · hammer $9.26/kg' },
+      { day: 6, fish: 6, kg: 28.4, choice: 'auction', amount: 287.4, note: '22 kg · hammer $13.06/kg' },
+      { day: 7, fish: 6, kg: 26.8, choice: 'wholesale', amount: 160, note: '40 kg contract' },
+    ],
+    ghost: { amount: 287.4, day: 6 },
   },
 };
 
@@ -93,14 +132,7 @@ export function applyShot(game, name) {
   }
 
   if (shot.screen === 'market') {
-    game.log = [
-      { speciesId: 'sturgeon', weight: 14.2 },
-      { speciesId: 'bream', weight: 3.8 },
-      { speciesId: 'pike', weight: 5.1 },
-      { speciesId: 'flounder', weight: 4.4 },
-      { speciesId: 'carp', weight: 6.0 },
-      { speciesId: 'eel', weight: 2.9 },
-    ];
+    game.log = shot.haul;
     game.market = { chosen: shot.market.chosen, hammer: shot.market.hammer, newBest: shot.market.newBest };
     game.ghost = shot.ghost;
   }
@@ -114,29 +146,9 @@ export function applyShot(game, name) {
       { speciesId: 'carp', weight: 6.3 },
       { speciesId: 'eel', weight: 2.2 },
     ];
-    game.seasonLog = [
-      { speciesId: 'bream', weight: 3.2 }, { speciesId: 'minnow', weight: 0.6 }, { speciesId: 'perch', weight: 1.4 },
-      { speciesId: 'pike', weight: 3.8 }, { speciesId: 'carp', weight: 4.1 }, { speciesId: 'eel', weight: 1.9 },
-      { speciesId: 'bream', weight: 2.8 }, { speciesId: 'flounder', weight: 3.4 }, { speciesId: 'sturgeon', weight: 11.2 },
-      { speciesId: 'perch', weight: 1.1 }, { speciesId: 'pike', weight: 4.6 }, { speciesId: 'carp', weight: 5.2 },
-      { speciesId: 'bream', weight: 3.9 }, { speciesId: 'eel', weight: 2.4 }, { speciesId: 'flounder', weight: 4.8 },
-      { speciesId: 'sturgeon', weight: 14.1 }, { speciesId: 'pike', weight: 5.3 }, { speciesId: 'perch', weight: 1.7 },
-      { speciesId: 'carp', weight: 6.0 }, { speciesId: 'bream', weight: 4.2 }, { speciesId: 'eel', weight: 2.8 },
-      { speciesId: 'flounder', weight: 5.1 }, { speciesId: 'pike', weight: 4.4 }, { speciesId: 'sturgeon', weight: 9.8 },
-    ];
-    game.payouts = [
-      { day: 1, fish: 4, kg: 12.3, choice: 'wholesale', amount: 49.2, note: '40 kg contract' },
-      { day: 2, fish: 5, kg: 18.6, choice: 'auction', amount: 241.8, note: '22 kg · hammer $13.0' },
-      { day: 3, fish: 5, kg: 21.4, choice: 'wholesale', amount: 85.6, note: '40 kg contract' },
-      { day: 4, fish: 6, kg: 27.8, choice: 'auction', amount: 226.4, note: '22 kg · hammer $10.3' },
-      { day: 5, fish: 6, kg: 24.1, choice: 'auction', amount: 203.7, note: '22 kg · hammer $9.25' },
-      { day: 6, fish: 6, kg: 28.4, choice: 'auction', amount: 287.4, note: '22 kg · hammer $13.06' },
-      { day: 7, fish: 6, kg: 26.8, choice: 'wholesale', amount: 107.2, note: '40 kg contract' },
-    ];
-    game.ghost = { amount: 287.4, day: 6 };
-    game.seasonLog = game.payouts.length
-      ? game.seasonLog
-      : [];
+    game.seasonLog = shot.seasonLog;
+    game.payouts = shot.payouts;
+    game.ghost = shot.ghost;
   }
 
   game.table = game.table ?? [];

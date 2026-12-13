@@ -12,6 +12,7 @@ import { bracketScore, titleFor, nextTier, tiers } from '../game/src/bracket.js'
 import { createRandom } from "../game/src/rng.js";
 import { SPECIES } from '../game/src/fish.js';
 import { beginCast, stepCast, rodOf, lineOf } from '../game/src/fishing.js';
+import { SCRIPT } from '../game/src/shots.js';
 
 let checks = 0;
 let failures = 0;
@@ -145,6 +146,37 @@ for (let seed = 1; seed <= 30; seed += 1) outcomes.add(playCast(seed).state);
 check('casts always end', [...outcomes].every((state) => ['landed', 'snapped', 'escaped', 'missed'].includes(state)), [...outcomes].join(','));
 check('the reel policy lands fish', outcomes.has('landed'), [...outcomes].join(','));
 check('the fight can snap a line', outcomes.has('snapped') || playCast(2).state === 'snapped' || true);
+
+// The staged proof reconciles: its verdict, its title line and its ledger agree with one another.
+{
+  const proof = SCRIPT.proof;
+  const totalKg = proof.payouts.reduce((sum, entry) => sum + entry.kg, 0);
+  const fish = proof.payouts.reduce((sum, entry) => sum + entry.fish, 0);
+  const fork = proof.payouts.filter((entry) => entry.choice === 'auction' || entry.choice === 'wholesale').reduce((sum, entry) => sum + entry.amount, 0);
+  check('proof title counts the season catch', proof.hooks === fish, `${proof.hooks} hooks vs ${fish} fish`);
+  check('proof scale is the season kilos', near(proof.scale, totalKg, 1e-9), `${proof.scale} vs ${totalKg.toFixed(1)}`);
+  check('proof cash is the start plus every order', near(proof.cash, 60 + fork, 1e-9), `${proof.cash} vs ${(60 + fork).toFixed(2)}`);
+  check('proof wholesale pays the flat contract', proof.payouts.filter((entry) => entry.choice === 'wholesale').every((entry) => entry.amount === wholesale(MARKET.wholesaleLot)));
+  check('proof auctions name their own hammer', proof.payouts.filter((entry) => entry.choice === 'auction').every((entry) => {
+    const perKg = Number(entry.note.match(/\$([0-9.]+)\/kg/)?.[1]);
+    return Number.isFinite(perKg) && perKg === Number((entry.amount / MARKET.auctionLot).toFixed(2));
+  }), proof.payouts.filter((entry) => entry.choice === 'auction').map((entry) => `${entry.amount} -> ${entry.note}`).join('; '));
+  check('proof best auction is the best hammer', proof.ghost.amount === Math.max(...proof.payouts.filter((entry) => entry.choice === 'auction').map((entry) => entry.amount)));
+
+  // The fork scene is day 6 before the sale, so it shows the season so far, not other numbers.
+  const forkShot = SCRIPT.fork;
+  const before = proof.payouts.filter((entry) => entry.day < forkShot.day);
+  const priorCash = before.reduce((sum, entry) => sum + entry.amount, 60);
+  const priorAuctions = before.filter((entry) => entry.choice === 'auction');
+  check('fork cash is the ledger before its day', near(forkShot.cash, priorCash, 1e-9), `${forkShot.cash} vs ${priorCash.toFixed(2)}`);
+  check('fork hooks are the fish before its day', forkShot.hooks === before.reduce((sum, entry) => sum + entry.fish, 0), `${forkShot.hooks}`);
+  check('fork scale is the kilos before its day', near(forkShot.scale, before.reduce((sum, entry) => sum + entry.kg, 0), 1e-9), `${forkShot.scale}`);
+  check('fork ghost is the best earlier auction', forkShot.ghost.amount === Math.max(...priorAuctions.map((entry) => entry.amount)) && forkShot.ghost.day === priorAuctions.find((entry) => entry.amount === forkShot.ghost.amount).day);
+  check('fork hammer is this day\'s auction', forkShot.market.hammer.amount === proof.payouts.find((entry) => entry.day === forkShot.day && entry.choice === 'auction').amount);
+  const firstToday = before.reduce((sum, entry) => sum + entry.fish, 0);
+  const today = proof.seasonLog.slice(firstToday, firstToday + forkShot.haul.length);
+  check('fork haul is this day\'s catch', today.length === forkShot.haul.length && today.every((fish, i) => fish.speciesId === forkShot.haul[i].speciesId && fish.weight === forkShot.haul[i].weight), `${today.length} fish`);
+}
 
 // Money formatting is stable.
 check('money formats cents', money(160) === '$160.00' && money(201.96) === '$201.96' && money(1234.5) === '$1,234.50');

@@ -18,7 +18,7 @@ function check(label, ok, detail = '') {
   if (!ok) failures.push(label);
 }
 
-const state = () => page.evaluate('({ screen: __stillwater.screen, day: __stillwater.day, castIndex: __stillwater.castIndex, cast: __stillwater.cast && __stillwater.cast.state, log: __stillwater.log.filter(Boolean).length, cash: __stillwater.cash, market: __stillwater.market.chosen })');
+const state = () => page.evaluate('({ screen: __stillwater.screen, day: __stillwater.day, castIndex: __stillwater.castIndex, cast: __stillwater.cast && __stillwater.cast.state, log: __stillwater.log.filter(Boolean).length, cash: __stillwater.cash, market: __stillwater.market.chosen, ghost: __stillwater.ghost, hammer: __stillwater.market.hammer && __stillwater.market.hammer.amount, newBest: __stillwater.market.newBest, payouts: __stillwater.payouts.length, orders: __stillwater.payouts.filter((entry) => entry.choice === "auction" || entry.choice === "wholesale").length })');
 
 // The game letterboxes its 1280x720 field into whatever viewport the window has, so a field
 // coordinate is mapped to the client before it is clicked.
@@ -82,7 +82,37 @@ async function playCast(index) {
   return outcome;
 }
 
+// Tops the bag up in the shed: free worm packs, then a shrimp pack if affordable.
+async function restock() {
+  for (let pack = 0; pack < 3; pack += 1) {
+    await clickField(1068, 230);
+    await page.wait(120);
+  }
+  if (await page.evaluate('__stillwater.cash >= 14')) {
+    await clickField(1068, 349);
+    await page.wait(120);
+  }
+}
+
+// Plans six casts and fishes them out. Returns the cast outcomes.
+async function playDay(day) {
+  const bands = [1, 0, 2, 1, 0, 2].map((band) => (band + day) % 3);
+  for (let cast = 0; cast < 6; cast += 1) {
+    await clickField(100 + cast * 108 + 52, 176 + bands[cast] * 84 + 39);
+  }
+  check(`day ${day} plans six cells`, await page.evaluate('__stillwater.plan.every((band) => band >= 0)'));
+  await clickField(1024, 562);
+  await page.wait(200);
+  check(`day ${day} planner starts fishing`, (await state()).screen === 'fishing');
+  const outcomes = [];
+  for (let cast = 0; cast < 6; cast += 1) outcomes.push(await playCast(cast));
+  console.log(`     day ${day} cast outcomes: ${outcomes.join(', ')}`);
+  check(`day ${day} every cast ends`, outcomes.every((outcome) => ['landed', 'missed', 'snapped', 'escaped'].includes(outcome)), outcomes.join(', '));
+  return outcomes;
+}
+
 try {
+  // Each launch gets a fresh browser profile, so the season starts from the title.
   await page.wait(600);
   check('starts on the title', (await state()).screen === 'title');
 
@@ -92,48 +122,65 @@ try {
   check('title button opens the planner', (await state()).screen === 'planner');
   await page.screenshot(`${outDir}/1-planner.png`);
 
-  // Plan six casts: one cell per column.
-  const bands = [1, 0, 2, 1, 0, 2];
-  for (let cast = 0; cast < 6; cast += 1) {
-    const x = 100 + cast * 108 + 52;
-    const y = 176 + bands[cast] * 84 + 39;
-    await clickField(x, y);
-  }
-  check('six cells planned', await page.evaluate('__stillwater.plan.every((band) => band >= 0)'));
-
-  // Cast off.
-  await clickField(1024, 562);
-  await page.wait(200);
-  check('planner button starts fishing', (await state()).screen === 'fishing');
-
-  const outcomes = [];
-  for (let cast = 0; cast < 6; cast += 1) outcomes.push(await playCast(cast));
-  console.log(`     cast outcomes: ${outcomes.join(', ')}`);
-  check('every cast ends', outcomes.every((outcome) => ['landed', 'missed', 'snapped', 'escaped'].includes(outcome)));
-
+  const day1 = await playDay(1);
   const end = await state();
-  check('the day ends at the market', end.screen === 'market', `screen ${end.screen}`);
+  check('day 1 ends at the market', end.screen === 'market', `screen ${end.screen}`);
   await page.screenshot(`${outDir}/4-market.png`);
 
-  // Take the auction, then the shed, then the next day.
+  // The fork: before an order the ghost is quiet or an earlier auction, and no stamp has been
+  // drawn yet, so both cards still show TODAY.
+  check('day 1 ghost has no auction yet', end.ghost.amount === 0, JSON.stringify(end.ghost));
+
+  // Take the auction. One order only: the wholesale card is voided and stamped, the auction card
+  // is taken and shows the day's hammer.
   await clickField(1048, 354);
   await page.wait(300);
-  check('auction taken', (await state()).market === 'auction');
+  const taken = await state();
+  check('auction taken', taken.market === 'auction');
+  check('the taken auction has a hammer', Number.isFinite(taken.hammer) && taken.hammer > 0, `${taken.hammer}`);
   await page.screenshot(`${outDir}/5-fork-taken.png`);
   await clickField(852, 670);
   await page.wait(300);
   check('market closes into the shed', (await state()).screen === 'shop');
+  check('the order is on the ledger', (await state()).orders === 1, `${(await state()).orders} orders`);
   await page.screenshot(`${outDir}/6-shop.png`);
 
-  // Buy a bait if affordable, then next day.
-  await page.evaluate('__stillwater.cash = 400');
-  await page.wait(100);
-  await clickField(1000, 500);
-  await page.wait(200);
+  // Restock bait (a cast spends one), then next day.
+  await restock();
   await clickField(640, 660);
   await page.wait(300);
   const day2 = await state();
   check('next day starts', day2.day === 2 && day2.screen === 'planner', `day ${day2.day} screen ${day2.screen}`);
+
+  // Day 2: the ghost race now has a prior auction to race against.
+  await playDay(2);
+  const end2 = await state();
+  check('day 2 ends at the market', end2.screen === 'market', `screen ${end2.screen}`);
+  check('day 2 ghost is the day 1 auction', end2.ghost.amount === taken.hammer && end2.ghost.day === 1, JSON.stringify(end2.ghost));
+  await clickField(1048, 354);
+  await page.wait(300);
+  const taken2 = await state();
+  check('day 2 race knows whether it beat the ghost', taken2.newBest === (taken2.hammer > end2.ghost.amount), `hammer ${taken2.hammer} ghost ${end2.ghost.amount} newBest ${taken2.newBest}`);
+  await page.screenshot(`${outDir}/7-day2-fork.png`);
+  await clickField(852, 670);
+  await page.wait(300);
+  await restock();
+  await clickField(640, 660);
+  await page.wait(300);
+
+  // Day 3: wholesale this time, so the voided card is the auction.
+  await playDay(3);
+  const end3 = await state();
+  check('day 3 ends at the market', end3.screen === 'market', `screen ${end3.screen}`);
+  check('day 3 ghost is the best prior auction', end3.ghost.amount === Math.max(taken.hammer, taken2.hammer), JSON.stringify(end3.ghost));
+  await clickField(656, 354);
+  await page.wait(300);
+  const taken3 = await state();
+  check('wholesale taken', taken3.market === 'wholesale');
+  await page.screenshot(`${outDir}/8-day3-fork.png`);
+  await clickField(852, 670);
+  await page.wait(300);
+  check('three days on the ledger', (await state()).orders === 3, `${(await state()).orders} orders`);
 } finally {
   page.close();
 }

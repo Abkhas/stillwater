@@ -576,7 +576,7 @@ export function drawMarket(ctx, game, frame) {
       id: 'auction',
       rect: { x: 864, y: 96, w: 368, h: 286 },
       label: 'AUCTION',
-      big: `EV ${moneyShort(Math.round(ev))}`,
+      big: `EV ${money(ev)}`,
       sub: `${MARKET.auctionLot} kg lot · board ${money(MARKET.board)}/kg`,
       exact: `${MARKET.auctionLot} × ${MARKET.board.toFixed(2)} = ${money(ev)}`,
       line2: `RANGE ${moneyShort(range.min)} - ${moneyShort(range.max)}`,
@@ -611,7 +611,7 @@ export function drawMarket(ctx, game, frame) {
         fill: chosen ? card.color : '#d8ccb4', size: 14,
       });
     }
-    if (other) stamp(ctx, rect.x + rect.w / 2, rect.y + 176, card.stamp, { size: 22, color: '#b8342a' });
+    if (other) stamp(ctx, rect.x + rect.w / 2, rect.y + 194, card.stamp, { size: 22, color: '#b8342a' });
   }
 
   // The one odds table.
