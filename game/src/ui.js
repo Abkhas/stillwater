@@ -13,8 +13,8 @@ import { bestBaitFor, journalMissing, journalRows } from './journal.js';
 import { WEATHER_TIDE, spotSpeciesWeight } from './tides.js';
 import {
   SCENE, bar, button, chip, drawAmbientFish, drawBed, drawBobber, drawDock, drawFish, drawLine,
-  drawLilies, drawReeds, drawRipples, drawRod, drawSky, drawSplash, drawVignette, drawWater, panel,
-  rule, stamp, stars, text, wrapText,
+  drawLilies, drawMarks, drawMotes, drawReeds, drawRipples, drawRod, drawSky, drawSplash,
+  drawVignette, drawWater, panel, rule, stamp, stars, text, wrapText,
 } from './render.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -111,6 +111,8 @@ export function drawTitle(ctx, game, frame) {
   drawDock(ctx, frame.time);
   drawReeds(ctx, frame.time);
   drawLilies(ctx, frame.time);
+  drawMarks(ctx, frame.time);
+  drawMotes(ctx, frame.time);
   drawDragonflies(ctx, frame.time);
   drawVignette(ctx);
 
@@ -376,6 +378,20 @@ function speciesListForSpot(spotId) {
   return result;
 }
 
+/** A little painted board on the dock, so the lake you are on names itself. */
+function drawSpotSign(ctx, spot) {
+  const x = 128;
+  const y = 462;
+  ctx.save();
+  ctx.fillStyle = PALETTE.paper;
+  ctx.strokeStyle = PALETTE.ink;
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(x, y, 96, 18);
+  ctx.strokeRect(x, y, 96, 18);
+  ctx.restore();
+  text(ctx, spot.name, x + 48, y + 13, { size: 9, weight: 800, align: 'center', tracking: 0.8 });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Fishing
 
@@ -387,8 +403,11 @@ export function drawFishing(ctx, game, frame) {
   drawBed(ctx, time);
   drawAmbientFish(ctx, time);
   drawDock(ctx, time);
+  drawSpotSign(ctx, spotOf(game.spot));
   drawReeds(ctx, time);
   drawLilies(ctx, time);
+  drawMarks(ctx, time);
+  drawMotes(ctx, time);
   drawDragonflies(ctx, time);
   drawVignette(ctx);
 

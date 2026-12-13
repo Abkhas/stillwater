@@ -656,6 +656,75 @@ export function drawLilies(ctx, time) {
   ctx.restore();
 }
 
+/** The three channel marks of the lake, bobbing on the swell; pure scene decoration. */
+export function drawMarks(ctx, time) {
+  const marks = [
+    { name: 'PLNTKY', x: 448, y: 372, phase: 0.0, tilt: -0.05 },
+    { name: 'LUFIAQ', x: 660, y: 350, phase: 1.9, tilt: 0.04 },
+    { name: 'WINGODY', x: 872, y: 386, phase: 3.4, tilt: -0.03 },
+  ];
+  for (const mark of marks) {
+    const bob = Math.sin(time * 1.1 + mark.phase) * 3;
+    const sway = Math.sin(time * 0.7 + mark.phase) * 0.03;
+    const x = mark.x;
+    const y = mark.y + bob;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(mark.tilt + sway);
+    ctx.fillStyle = 'rgba(23,37,43,0.12)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 16, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.paper;
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 12, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.accent;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 12, 8, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 12, 9, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.lineTo(0, -24);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.accent2;
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(11, -20);
+    ctx.lineTo(0, -16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.font = `800 8px ${FONT.ui}`;
+    const width = ctx.measureText(mark.name).width + 12;
+    ctx.fillStyle = 'rgba(23,37,43,0.55)';
+    ctx.fillRect(x - width / 2, y + 22, width, 13);
+    ctx.restore();
+    text(ctx, mark.name, x, y + 32, { size: 8, weight: 800, align: 'center', color: PALETTE.paper, tracking: 1.2 });
+  }
+}
+
+/** Slow motes drifting down the water column; pure scene decoration. */
+export function drawMotes(ctx, time) {
+  ctx.save();
+  for (let index = 0; index < 18; index += 1) {
+    const x = (index * 97.3 + Math.sin(time * 0.5 + index) * 30 + FIELD.width) % FIELD.width;
+    const y = 320 + ((index * 53 + time * 7) % 320);
+    const alpha = 0.16 + 0.14 * Math.sin(time * 1.3 + index * 1.7);
+    ctx.fillStyle = `rgba(255,250,225,${Math.max(0.05, alpha)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 1.2 + (index % 3) * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 /** A soft dark edge, drawn after the scene and before the HUD, to focus the lake. */
 export function drawVignette(ctx) {
   const gradient = ctx.createRadialGradient(640, 360, 320, 640, 360, 760);
