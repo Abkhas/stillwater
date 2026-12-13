@@ -6,6 +6,14 @@
 import { SEASON, SPOTS, TIDE_BANDS } from './config.js';
 import { SPECIES } from './fish.js';
 
+/** Each weather's grip on the table: the tide's swell, how fast the water moves, the run bonus. */
+export const WEATHER_TIDE = {
+  sun: { amp: 1.0, flow: 1.0, run: 0 },
+  cloud: { amp: 1.06, flow: 1.05, run: 0 },
+  mist: { amp: 0.9, flow: 0.85, run: 1 },
+  storm: { amp: 1.25, flow: 1.35, run: -1 },
+};
+
 /** A day's tide phase and weather, from the season seed and the day number. */
 export function daySky(random, day) {
   const phase = random() * Math.PI * 2;
@@ -23,13 +31,14 @@ export function daySky(random, day) {
  */
 export function makeTable(day, sky, unlockedSpecies) {
   const rows = TIDE_BANDS.length;
+  const grip = WEATHER_TIDE[sky.weather] ?? WEATHER_TIDE.sun;
   const cells = [];
   for (let cast = 0; cast < SEASON.casts; cast += 1) {
     const column = [];
     for (let band = 0; band < rows; band += 1) {
       const phase = sky.phase + (cast / SEASON.casts) * Math.PI * 2 + (band - 1) * 0.62;
-      const height = Math.round((2.2 + sky.amp * Math.sin(phase)) * 10) / 10;
-      const flow = Math.round(Math.abs(2.4 * Math.cos(phase)) * 10) / 10;
+      const height = Math.round((2.2 + sky.amp * grip.amp * Math.sin(phase)) * 10) / 10;
+      const flow = Math.round(Math.abs(2.4 * grip.flow * Math.cos(phase)) * 10) / 10;
       const bandName = TIDE_BANDS[band];
       let score = 0;
       let hint = null;
@@ -47,7 +56,7 @@ export function makeTable(day, sky, unlockedSpecies) {
         }
         score += tideMatch * heightMatch * Math.min(1, spotWeight / 4);
       }
-      const stars = Math.max(0, Math.min(5, Math.round(score * 1.9 + flow * 0.5)));
+      const stars = Math.max(0, Math.min(5, Math.round(score * 1.9 + flow * 0.5 + grip.run)));
       column.push({ cast, band, bandName, height, flow, stars, hint: hint ? hint.id : null });
     }
     cells.push(column);

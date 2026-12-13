@@ -126,7 +126,10 @@ export function applyShot(game, name) {
         waitTime: 3,
         biteWindow: 1.15,
         flash: 0,
-        fight: { progress: 63, tension: 54, elapsed: 7.2, phase: 2.6, holding: true, inBand: true },
+        fight: {
+          progress: 63, tension: 54, elapsed: 7.2, phase: 2.6, holding: true, inBand: true,
+          streak: 7, bestStreak: 7, bonus: 0.35, gradeTimer: 0.3, grade: 'perfect',
+        },
       };
     }
   }

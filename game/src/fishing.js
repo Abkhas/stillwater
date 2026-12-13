@@ -17,6 +17,22 @@ export function depthZone(power) {
 
 export const DEPTH_NAMES = ['SHALLOW', 'MID', 'DEEP'];
 
+/** The strike: every 0.75 s of holding inside the safe band is one graded strike. */
+export const STRIKE_STEP = 0.75;
+export const STRIKE_MAX = 10;
+export const STRIKE_BONUS = 0.05;
+
+/** The reel's bonus from a strike count: 5% a strike, capped at 10 strikes (+50%). */
+export function strikeBonus(streak) {
+  return STRIKE_BONUS * Math.min(STRIKE_MAX, Math.max(0, streak));
+}
+
+/** The strike after one graded window: inside the band it climbs, outside it breaks, easing keeps it. */
+export function gradeStrike(streak, holding, inBand) {
+  if (!holding) return streak;
+  return inBand ? streak + 1 : 0;
+}
+
 /** Where the bobber lands on the water, from the aim power. */
 export function castDistance(power) {
   return 520 + power * 4.6;
@@ -70,7 +86,10 @@ export function beginCast({ spotId, power, baitId, cell, rodId, lineId, random, 
     weight,
     rodId,
     lineId,
-    fight: { progress: 0, tension: 0, elapsed: 0, phase: random() * 6, holding: false, inBand: false },
+    fight: {
+      progress: 0, tension: 0, elapsed: 0, phase: random() * 6, holding: false, inBand: false,
+      streak: 0, bestStreak: 0, bonus: 0, gradeTimer: 0, grade: null,
+    },
     waitTime: (2.4 + random() * 2.6) / (0.55 + stars * 0.2),
     biteWindow: 1.15,
     flash: 0,
@@ -109,8 +128,18 @@ export function stepFight(fight, dt, holding, rod, line, species) {
   else fight.tension -= 36 * dt;
   fight.tension = Math.max(0, Math.min(112, fight.tension));
   fight.inBand = fight.tension >= rod.band[0] && fight.tension <= rod.band[1];
+  // Grade the reel every window: a clean strike inside the band builds the combo.
+  fight.gradeTimer = (fight.gradeTimer ?? 0) + dt;
+  if (fight.gradeTimer >= STRIKE_STEP) {
+    fight.gradeTimer -= STRIKE_STEP;
+    const before = fight.streak ?? 0;
+    fight.streak = gradeStrike(before, holding, fight.inBand);
+    fight.grade = fight.streak > before ? 'perfect' : fight.streak < before ? 'broken' : holding ? 'held' : 'eased';
+    fight.bestStreak = Math.max(fight.bestStreak ?? 0, fight.streak);
+  }
+  fight.bonus = strikeBonus(fight.streak ?? 0);
   if (holding) {
-    if (fight.inBand) fight.progress += 13.5 * dt;
+    if (fight.inBand) fight.progress += 13.5 * (1 + fight.bonus) * dt;
     else fight.progress += (fight.tension > rod.band[1] ? 1.5 : 5.5) * dt;
   } else {
     fight.progress -= 2.5 * dt;

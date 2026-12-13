@@ -10,12 +10,13 @@ import { SPECIES } from './fish.js';
 import { beginCast, rodOf, stepCast } from './fishing.js';
 import { auction, ghostBeaten, makeGhost, wholesale } from './market.js';
 import { titleFor } from './bracket.js';
+import { emptyJournal, noteCatch, noteStreak } from './journal.js';
 import { applyShot } from './shots.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
 import { beginFrame, fitCanvas } from './render.js';
 import {
-  drawFishing, drawMarket, drawPlanner, drawProof, drawShop, drawTitle,
+  drawFishing, drawJournal, drawMarket, drawPlanner, drawProof, drawShop, drawTitle,
 } from './ui.js';
 
 const canvas = document.getElementById('game');
@@ -78,6 +79,7 @@ function newGame() {
     wind: 1,
     time: 0,
     bestSeason: loadBest(),
+    journal: emptyJournal(),
   };
 }
 
@@ -162,19 +164,23 @@ function onCastEvent(event) {
       announce('Fish on the line. Hold to reel.');
       break;
     case 'landed': {
+      noteStreak(game.journal, game.cast?.fight?.bestStreak ?? 0);
       game.hooks += 1;
       game.scale += event.weight;
       game.log[game.castIndex] = { speciesId: event.speciesId, weight: event.weight };
       game.seasonLog.push({ speciesId: event.speciesId, weight: event.weight });
+      noteCatch(game.journal, event.speciesId, event.weight);
       audio.sfx.land();
       announce(`Landed ${event.weight.toFixed(1)} kilos.`);
       break;
     }
     case 'snapped':
+      noteStreak(game.journal, game.cast?.fight?.bestStreak ?? 0);
       audio.sfx.snap();
       announce('The line snapped.');
       break;
     case 'escaped':
+      noteStreak(game.journal, game.cast?.fight?.bestStreak ?? 0);
       audio.sfx.bad();
       announce('The fish threw the hook.');
       break;
@@ -316,6 +322,12 @@ function handleAction(action) {
     buy(kind, id);
   } else if (action === 'next') {
     nextDay();
+  } else if (action === 'journal') {
+    game.screen = 'journal';
+    audio.sfx.click();
+  } else if (action === 'back') {
+    game.screen = 'planner';
+    audio.sfx.click();
   } else if (action === 'restart') {
     restart();
   }
@@ -367,6 +379,7 @@ function render(time) {
     case 'fishing': action = drawFishing(ctx, game, frame); break;
     case 'market': action = drawMarket(ctx, game, frame); break;
     case 'shop': action = drawShop(ctx, game, frame); break;
+    case 'journal': action = drawJournal(ctx, game, frame); break;
     case 'proof': action = drawProof(ctx, game, frame); break;
     default: break;
   }

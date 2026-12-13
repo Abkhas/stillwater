@@ -8,7 +8,9 @@ import {
 import { SPECIES, speciesById } from './fish.js';
 import { titleFor, nextTier } from './bracket.js';
 import { money, moneyShort, oddsBelowWholesale, oddsTable, auctionEV, auctionRange, wholesale } from './market.js';
-import { DEPTH_NAMES, depthZone, rodOf, lineOf, spotOf } from './fishing.js';
+import { DEPTH_NAMES, depthZone, rodOf, lineOf, spotOf, STRIKE_MAX, strikeBonus } from './fishing.js';
+import { bestBaitFor, journalMissing, journalRows } from './journal.js';
+import { WEATHER_TIDE } from './tides.js';
 import {
   SCENE, bar, button, chip, drawAmbientFish, drawBed, drawBobber, drawDock, drawFish, drawLine,
   drawLilies, drawReeds, drawRipples, drawRod, drawSky, drawSplash, drawVignette, drawWater, panel,
@@ -225,7 +227,7 @@ export function drawPlanner(ctx, game, frame) {
   text(ctx, `RUN ${totalStars} / 30`, 744, 452, { size: 10, weight: 800, align: 'right', color: PALETTE.muted, tracking: 1 });
 
   // Right column: today.
-  panel(ctx, 796, 96, 456, 92, { fill: PALETTE.paper2, border: PALETTE.rule, lw: 1.5, shadow: false });
+  panel(ctx, 796, 96, 456, 118, { fill: PALETTE.paper2, border: PALETTE.rule, lw: 1.5, shadow: false });
   panelTitle(ctx, 'TODAY', 812, 120);
   text(ctx, `${game.weather.toUpperCase()} · WIND ${game.wind.toFixed(1)} KT`, 812, 144, { size: 13, weight: 800 });
   text(ctx, dayNote(game), 812, 164, { size: 10, weight: 600, color: PALETTE.muted });
@@ -254,6 +256,10 @@ export function drawPlanner(ctx, game, frame) {
   });
   ctx.restore();
   text(ctx, 'TIDE', 1096, 178, { size: 8, weight: 800, color: PALETTE.muted, tracking: 1.5 });
+  // The weather's grip on the water, spelled out under the tide curve.
+  const grip = WEATHER_TIDE[game.weather] ?? WEATHER_TIDE.sun;
+  const gripNote = grip.run > 0 ? 'MIST: SLOW WATER · +1 RUN' : grip.run < 0 ? 'STORM: FAST WATER · -1 RUN' : grip.flow > 1 ? 'CLOUD: QUICKER WATER' : 'SUN: STEADY WATER';
+  text(ctx, gripNote, 812, 200, { size: 9, weight: 700, color: PALETTE.muted, tracking: 0.5 });
   // Moon phase: it waxes across the seven days.
   const phase = (game.day - 1) / SEASON.days;
   ctx.save();
@@ -272,10 +278,10 @@ export function drawPlanner(ctx, game, frame) {
   ctx.restore();
 
   // Spots.
-  panel(ctx, 796, 198, 456, 152, { fill: '#fffdf6', border: PALETTE.rule, lw: 1.5, shadow: false });
-  panelTitle(ctx, 'SPOTS', 812, 220, 'PICK WHERE TO FISH · SPECIES RUN HERE');
+  panel(ctx, 796, 222, 456, 152, { fill: '#fffdf6', border: PALETTE.rule, lw: 1.5, shadow: false });
+  panelTitle(ctx, 'SPOTS', 812, 244, 'PICK WHERE TO FISH · SPECIES RUN HERE');
   SPOTS.forEach((spot, index) => {
-    const y = 240 + index * 36;
+    const y = 264 + index * 36;
     const locked = !game.unlockedSpots.has(spot.id);
     const selected = game.spot === spot.id;
     const rect = { x: 812, y, w: 424, h: 32 };
@@ -303,11 +309,11 @@ export function drawPlanner(ctx, game, frame) {
   });
 
   // Baits.
-  panel(ctx, 796, 360, 456, 108, { fill: '#fffdf6', border: PALETTE.rule, lw: 1.5, shadow: false });
-  panelTitle(ctx, 'BAIT', 812, 382, 'A CAST SPENDS ONE');
+  panel(ctx, 796, 384, 456, 94, { fill: '#fffdf6', border: PALETTE.rule, lw: 1.5, shadow: false });
+  panelTitle(ctx, 'BAIT', 812, 404, 'A CAST SPENDS ONE');
   BAITS.forEach((bait, index) => {
     const x = 812 + index * 106;
-    const rect = { x, y: 400, w: 100, h: 56 };
+    const rect = { x, y: 424, w: 100, h: 48 };
     const count = game.gear.baits[bait.id] ?? 0;
     const selected = game.bait === bait.id;
     const usable = count > 0;
@@ -318,22 +324,24 @@ export function drawPlanner(ctx, game, frame) {
       lw: selected ? 2.5 : 1,
       shadow: false,
     });
-    text(ctx, bait.name, x + 7, 416, { size: 10, weight: 800, color: usable ? PALETTE.ink : PALETTE.muted });
-    text(ctx, `× ${count}`, x + 7, 436, { size: 15, weight: 900, font: FONT.num, color: usable ? PALETTE.accent : PALETTE.muted });
+    text(ctx, bait.name, x + 7, 441, { size: 10, weight: 800, color: usable ? PALETTE.ink : PALETTE.muted });
+    text(ctx, `× ${count}`, x + 7, 461, { size: 15, weight: 900, font: FONT.num, color: usable ? PALETTE.accent : PALETTE.muted });
     frame.region(`bait:${bait.id}`, rect.x, rect.y, rect.w, rect.h);
     if (usable && frame.pressed(`bait:${bait.id}`)) action = `bait:${bait.id}`;
   });
 
-  // Gear strip.
+  // Gear strip, with the journal beside it.
   const rod = rodOf(game.gear.rod);
   const line = lineOf(game.gear.line);
-  panel(ctx, 796, 478, 456, 44, { fill: PALETTE.paper2, border: PALETTE.rule, lw: 1.5, shadow: false });
-  text(ctx, `${rod.name} · ${line.name}`, 812, 496, { size: 11, weight: 800 });
-  text(ctx, `SAFE BAND ${rod.band[0]}-${rod.band[1]} · SNAPS AT ${line.snap}`, 812, 512, { size: 9, weight: 600, color: PALETTE.muted });
+  panel(ctx, 796, 488, 316, 44, { fill: PALETTE.paper2, border: PALETTE.rule, lw: 1.5, shadow: false });
+  text(ctx, `${rod.name} · ${line.name}`, 812, 506, { size: 11, weight: 800 });
+  text(ctx, `SAFE BAND ${rod.band[0]}-${rod.band[1]} · SNAPS AT ${line.snap}`, 812, 522, { size: 9, weight: 600, color: PALETTE.muted });
+  const journalRect = { x: 1124, y: 488, w: 128, h: 44 };
+  if (hitButton(ctx, frame, 'journal', journalRect, 'JOURNAL', { fill: PALETTE.ink, size: 13 })) action = 'journal';
 
   // Cast off.
   const ready = game.plan.every((band) => band >= 0);
-  const rect = { x: 796, y: 532, w: 456, h: 60 };
+  const rect = { x: 796, y: 542, w: 456, h: 56 };
   if (hitButton(ctx, frame, 'castoff', rect, ready ? 'CAST OFF' : 'PLAN ALL SIX CASTS', {
     fill: ready ? PALETTE.accent : '#e4d8c0', color: ready ? PALETTE.paper : PALETTE.muted, size: 20,
   })) action = ready ? 'castoff' : null;
@@ -341,13 +349,13 @@ export function drawPlanner(ctx, game, frame) {
   // Bracket mini.
   const title = titleFor(game.hooks, game.scale);
   const next = nextTier(title.index);
-  panel(ctx, 796, 602, 456, 56, { fill: PALETTE.ink, border: PALETTE.ink, lw: 1, shadow: false });
-  text(ctx, 'BRACKET', 812, 622, { size: 9, weight: 800, color: '#b9c8c6', tracking: 2 });
-  text(ctx, title.name, 812, 642, { size: 16, weight: 900, color: PALETTE.paper });
-  text(ctx, `${title.score} PTS${next ? ` · NEXT ${next.name} AT ${next.at}` : ' · TOP TIER'}`, 1236, 642, {
+  panel(ctx, 796, 608, 456, 56, { fill: PALETTE.ink, border: PALETTE.ink, lw: 1, shadow: false });
+  text(ctx, 'BRACKET', 812, 628, { size: 9, weight: 800, color: '#b9c8c6', tracking: 2 });
+  text(ctx, title.name, 812, 648, { size: 16, weight: 900, color: PALETTE.paper });
+  text(ctx, `${title.score} PTS${next ? ` · NEXT ${next.name} AT ${next.at}` : ' · TOP TIER'}`, 1236, 648, {
     size: 10, weight: 700, align: 'right', color: '#b9c8c6',
   });
-  bar(ctx, 812, 648, 424, 4, next ? (title.score - (BRACKET[title.index]?.at ?? 0)) / (next.at - (BRACKET[title.index]?.at ?? 0)) : 1, {
+  bar(ctx, 812, 654, 424, 4, next ? (title.score - (BRACKET[title.index]?.at ?? 0)) / (next.at - (BRACKET[title.index]?.at ?? 0)) : 1, {
     fill: PALETTE.accent2, track: '#3d4f52',
   });
 
@@ -575,8 +583,21 @@ export function drawFishing(ctx, game, frame) {
     }
     text(ctx, `${Math.round(fight.progress)}%`, 840, 604, { size: 12, weight: 900, font: FONT.num });
     text(ctx, fight.holding ? 'REELING' : 'EASING', 934, 604, { size: 10, weight: 800, align: 'right', color: fight.holding ? PALETTE.accent : PALETTE.muted });
-    text(ctx, 'HOLD TO REEL · RELEASE TO EASE · KEEP THE NEEDLE IN THE GREEN', 640, 628, {
-      size: 9, weight: 700, align: 'center', color: PALETTE.muted, tracking: 0.5,
+    // The graded strike streak: ten notches, filled as the reel stays in the band.
+    const streak = fight.streak ?? 0;
+    text(ctx, 'STRIKE', 346, 632, { size: 9, weight: 800, tracking: 2, color: PALETTE.muted });
+    for (let notch = 0; notch < STRIKE_MAX; notch += 1) {
+      const filled = notch < Math.min(streak, STRIKE_MAX);
+      ctx.fillStyle = filled ? (streak >= STRIKE_MAX ? PALETTE.good : PALETTE.accent2) : '#e6dcc6';
+      ctx.fillRect(406 + notch * 16, 624, 11, 8);
+    }
+    text(ctx, `${streak}× · REEL +${Math.round(strikeBonus(streak) * 100)}%`, 592, 632, {
+      size: 9, weight: 900, color: streak > 0 ? PALETTE.good : PALETTE.muted, font: FONT.num,
+    });
+    if (fight.grade === 'perfect') text(ctx, 'PERFECT', 700, 632, { size: 10, weight: 900, color: PALETTE.good, tracking: 1.5 });
+    else if (fight.grade === 'broken') text(ctx, 'BROKEN', 700, 632, { size: 10, weight: 900, color: PALETTE.bad, tracking: 1.5 });
+    text(ctx, 'GREEN BUILDS STRIKE', 934, 632, {
+      size: 8, weight: 700, align: 'right', color: PALETTE.muted, tracking: 0.5,
     });
   } else if (cast.state === 'landed' || cast.state === 'missed' || cast.state === 'snapped' || cast.state === 'escaped') {
     const landed = cast.state === 'landed';
@@ -589,6 +610,10 @@ export function drawFishing(ctx, game, frame) {
       text(ctx, species.name, 640, 322, { size: 24, weight: 900, align: 'center' });
       text(ctx, `${cast.weight.toFixed(1)} kg`, 640, 350, { size: 18, weight: 800, align: 'center', font: FONT.num, color: PALETTE.accent });
       text(ctx, `+1 HOOK · +${Math.round(cast.weight)} PTS`, 640, 372, { size: 12, weight: 800, align: 'center', color: PALETTE.muted });
+      const best = cast.fight.bestStreak ?? 0;
+      text(ctx, best > 0 ? `STRIKE STREAK ${best}× · REEL BONUS +${Math.round(strikeBonus(best) * 100)}%` : 'NO CLEAN STRIKES', 640, 394, {
+        size: 10, weight: 800, align: 'center', color: best > 0 ? PALETTE.good : PALETTE.muted, tracking: 1,
+      });
     } else {
       const notes = {
         missed: ['IT GOT AWAY', 'The bite came and went. Watch the bobber.'],
@@ -630,6 +655,86 @@ export function drawFishing(ctx, game, frame) {
     text(ctx, 'PRESS TO CAST', 640, 632, { size: 9, weight: 800, align: 'center', color: PALETTE.muted, tracking: 2 });
   }
 
+  return action;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Journal
+
+export function drawJournal(ctx, game, frame) {
+  let action = null;
+  paperBackground(ctx);
+  header(ctx, game, 'JOURNAL · THE SEASON SO FAR');
+  const journal = game.journal;
+  const rows = journalRows(journal);
+  const missing = journalMissing(journal);
+
+  // The record.
+  panel(ctx, 28, 96, 604, 520, { fill: '#fffdf6', border: PALETTE.ink, lw: 2.5, shadow: false });
+  panelTitle(ctx, 'SPECIES CAUGHT', 48, 122, `${rows.length} OF ${rows.length + missing.length} SPECIES · ${journal.fish} FISH · ${journal.kg.toFixed(1)} KG`);
+  rule(ctx, 48, 138, 612, 138, PALETTE.rule, 1);
+  if (!rows.length) wrapText(ctx, 'Nothing in the book yet. Land a fish and it is written here.', 48, 168, 540, { size: 13, weight: 600, color: PALETTE.muted });
+  rows.forEach(([species, count], index) => {
+    const y = 160 + index * 40;
+    drawFish(ctx, species.id, 84, y - 6, 56, 1, index * 0.9, { wiggle: 0.5 });
+    text(ctx, species.name, 124, y, { size: 14, weight: 900 });
+    text(ctx, `× ${count}`, 124, y + 16, { size: 10, weight: 800, color: PALETTE.accent, font: FONT.num });
+    text(ctx, `${species.kg[0]}-${species.kg[1]} kg · ${species.tide}`, 612, y, { size: 10, weight: 700, align: 'right', color: PALETTE.muted });
+    const bait = bestBaitFor(species.id, BAITS);
+    text(ctx, bait ? `BITES ${BAITS.find((entry) => entry.id === bait.baitId)?.name ?? ''} ${bait.mult}×` : 'NO BAIT PULLS IT', 612, y + 16, {
+      size: 10, weight: 800, align: 'right', color: PALETTE.muted,
+    });
+    rule(ctx, 48, y + 26, 612, y + 26, '#eee5d2', 1);
+  });
+  if (missing.length) {
+    text(ctx, 'STILL OUT THERE', 48, 500, { size: 10, weight: 800, tracking: 2, color: PALETTE.muted });
+    missing.forEach((species, index) => {
+      const x = 48 + (index % 4) * 148;
+      const y = 520 + Math.floor(index / 4) * 20;
+      text(ctx, species.name, x, y, { size: 11, weight: 800, color: PALETTE.muted });
+    });
+  }
+
+  // The strike record and the day's weather.
+  panel(ctx, 652, 96, 600, 170, { fill: PALETTE.ink, border: PALETTE.ink, lw: 2, shadow: false });
+  text(ctx, 'BEST STRIKE STREAK', 672, 124, { size: 11, weight: 800, color: '#b9c8c6', tracking: 2 });
+  text(ctx, `${journal.bestStreak}×`, 672, 176, { size: 54, weight: 900, color: PALETTE.accent2, font: FONT.num });
+  text(ctx, `REEL BONUS +${Math.round(strikeBonus(journal.bestStreak) * 100)}%`, 672, 202, { size: 13, weight: 800, color: PALETTE.paper });
+  text(ctx, 'THE REEL PAYS 5% A STRIKE IN THE GREEN, UP TO 10.', 672, 224, { size: 10, weight: 600, color: '#b9c8c6' });
+  for (let notch = 0; notch < STRIKE_MAX; notch += 1) {
+    ctx.fillStyle = notch < Math.min(journal.bestStreak, STRIKE_MAX) ? PALETTE.accent2 : '#3d4f52';
+    ctx.fillRect(672 + notch * 26, 240, 20, 10);
+  }
+
+  panel(ctx, 652, 286, 600, 140, { fill: PALETTE.paper2, border: PALETTE.rule, lw: 1.5, shadow: false });
+  panelTitle(ctx, 'TODAY ON THE LAKE', 672, 312);
+  text(ctx, `${game.weather.toUpperCase()} · WIND ${game.wind.toFixed(1)} KT`, 672, 338, { size: 15, weight: 900 });
+  const grip = WEATHER_TIDE[game.weather] ?? WEATHER_TIDE.sun;
+  const gripLines = [
+    `TIDE SWELL ×${grip.amp.toFixed(2)} · WATER SPEED ×${grip.flow.toFixed(2)}`,
+    grip.run > 0 ? 'Mist slows the tide and lifts the run rating by one.'
+      : grip.run < 0 ? 'The storm tide runs fast and drops the run rating by one.'
+        : grip.flow > 1 ? 'Cloud cover quickens the water a little.' : 'Clear sun: the table at its steady baseline.',
+  ];
+  gripLines.forEach((line, index) => wrapText(ctx, line, 672, 362 + index * 22, 560, { size: 11, weight: 600, color: PALETTE.ink }));
+
+  panel(ctx, 652, 446, 600, 170, { fill: '#fffdf6', border: PALETTE.rule, lw: 1.5, shadow: false });
+  panelTitle(ctx, 'THE BOOK', 672, 472, 'EVERY LANDED FISH IS WRITTEN DOWN');
+  const totals = [
+    ['FISH', `${journal.fish}`],
+    ['KILOS', `${journal.kg.toFixed(1)}`],
+    ['SPECIES', `${rows.length}`],
+    ['BEST STRIKE', `${journal.bestStreak}×`],
+  ];
+  totals.forEach(([label, value], index) => {
+    const x = 672 + (index % 2) * 280;
+    const y = 500 + Math.floor(index / 2) * 52;
+    text(ctx, label, x, y, { size: 9, weight: 800, color: PALETTE.muted, tracking: 2 });
+    text(ctx, value, x, y + 24, { size: 22, weight: 900, font: FONT.num });
+  });
+
+  const rect = { x: 652, y: 628, w: 600, h: 56 };
+  if (hitButton(ctx, frame, 'back', rect, 'BACK TO THE TIDE TABLE', { fill: PALETTE.ink, size: 16 })) action = 'back';
   return action;
 }
 
