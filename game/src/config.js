@@ -36,10 +36,10 @@ export const LINES = [
 
 /** Baits: a cast spends one, and each bait pulls its species. */
 export const BAITS = [
-  { id: 'worm', name: 'WORM', pack: 6, price: 0, targets: { minnow: 2, perch: 2, bream: 1.4, carp: 1.4 } },
-  { id: 'shrimp', name: 'SHRIMP', pack: 5, price: 14, targets: { perch: 2.2, bream: 2.2, flounder: 1.6, eel: 1.2 } },
-  { id: 'minnow', name: 'MINNOW', pack: 4, price: 26, targets: { pike: 2.6, carp: 1.6, sturgeon: 1.4 } },
-  { id: 'glow', name: 'GLOW GRUB', pack: 4, price: 40, targets: { eel: 2.8, sturgeon: 2.0, flounder: 1.8 } },
+  { id: 'worm', name: 'WORM', pack: 6, price: 0, targets: { minnow: 2, perch: 2, bream: 1.4, carp: 1.4, roach: 2.2, tench: 1.6 } },
+  { id: 'shrimp', name: 'SHRIMP', pack: 5, price: 14, targets: { perch: 2.2, bream: 2.2, flounder: 1.6, eel: 1.2, tench: 2.4, ray: 1.2 } },
+  { id: 'minnow', name: 'MINNOW', pack: 4, price: 26, targets: { pike: 2.6, carp: 1.6, sturgeon: 1.4, gar: 2.4, ray: 1.6 } },
+  { id: 'glow', name: 'GLOW GRUB', pack: 4, price: 40, targets: { eel: 2.8, sturgeon: 2.0, flounder: 1.8, ray: 2.6, gar: 1.4 } },
 ];
 
 /** The market fork, exactly as the board quotes it. */
@@ -55,14 +55,14 @@ export const MARKET = {
 
 /** The bracket: title tiers counted from hook + scale. Each tier needs that many points. */
 export const BRACKET = [
-  { at: 0, name: 'DITCH MINNOW' },
-  { at: 24, name: 'REED RUNNER' },
-  { at: 56, name: 'SLACKWATER HAND' },
-  { at: 96, name: 'TIDE READER' },
-  { at: 144, name: 'EBB CHASER' },
-  { at: 200, name: 'FLOOD RIDER' },
-  { at: 264, name: 'STILLWATER MASTER' },
-  { at: 340, name: 'TIDEKEEPER' },
+  { at: 0, name: 'DITCH MINNOW', prize: 0 },
+  { at: 24, name: 'REED RUNNER', prize: 10 },
+  { at: 56, name: 'SLACKWATER HAND', prize: 20 },
+  { at: 96, name: 'TIDE READER', prize: 35 },
+  { at: 144, name: 'EBB CHASER', prize: 55 },
+  { at: 200, name: 'FLOOD RIDER', prize: 80 },
+  { at: 264, name: 'STILLWATER MASTER', prize: 110 },
+  { at: 340, name: 'TIDEKEEPER', prize: 150 },
 ];
 
 /** Bright, dense, legible: cream paper panels, ink rules, sunlit water. */
@@ -104,3 +104,6 @@ export const FONT = {
 
 /** Where the season's best is kept between visits (this browser only). */
 export const BEST_KEY = 'stillwater.best-season';
+
+/** Where the last closed season's profile is kept (this browser only). */
+export const LATEST_KEY = 'stillwater.latest-season';

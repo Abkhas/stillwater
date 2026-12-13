@@ -25,3 +25,15 @@ export function nextTier(index) {
 export function tiers() {
   return BRACKET;
 }
+
+/** The purse a title has earned: every tier's prize up to and including it. */
+export function purseFor(index) {
+  let total = 0;
+  for (let at = 0; at <= index && at < BRACKET.length; at += 1) total += BRACKET[at].prize ?? 0;
+  return total;
+}
+
+/** The next tier's prize, or null at the top of the bracket. */
+export function nextPrize(index) {
+  return index + 1 < BRACKET.length ? BRACKET[index + 1].prize : null;
+}

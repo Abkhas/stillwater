@@ -42,6 +42,26 @@ export const SPECIES = [
     depth: 2, power: 2.2, speed: 0.7,
     art: { len: 190, h: 0.44, color: '#5c6e7d', belly: '#cdd8dd', fin: '#40505c', scutes: 6, whiskers: true, eye: 0.7 },
   },
+  {
+    id: 'roach', name: 'REED ROACH', tier: 0, kg: [0.3, 1.4], tide: 'FLOOD', height: [1.1, 2.8],
+    depth: 0, power: 0.6, speed: 1.5,
+    art: { len: 58, h: 0.44, color: '#a9c4a3', belly: '#eef3e4', fin: '#7f9a78', eye: 0.9 },
+  },
+  {
+    id: 'tench', name: 'MOSS TENCH', tier: 1, kg: [1.0, 4.2], tide: 'SLACK', height: [1.3, 3.0],
+    depth: 1, power: 1.1, speed: 0.75,
+    art: { len: 108, h: 0.5, color: '#7d8f4e', belly: '#d9d8a0', fin: '#5c6b36', spots: 5, eye: 0.9 },
+  },
+  {
+    id: 'gar', name: 'NEEDLE GAR', tier: 2, kg: [2.5, 9.0], tide: 'EBB', height: [1.4, 3.3],
+    depth: 1, power: 1.6, speed: 1.25,
+    art: { len: 168, h: 0.26, color: '#8a9a6b', belly: '#e2e8cc', fin: '#61704a', teeth: true, eye: 1 },
+  },
+  {
+    id: 'ray', name: 'SHADOW RAY', tier: 3, kg: [5.0, 22.0], tide: 'FLOOD', height: [1.6, 3.5],
+    depth: 2, power: 1.9, speed: 0.6,
+    art: { len: 150, h: 0.55, color: '#6b6f86', belly: '#c9cede', fin: '#4a4e63', spots: 6, eye: 0.6 },
+  },
 ];
 
 export function speciesById(id) {

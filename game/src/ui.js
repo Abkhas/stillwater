@@ -6,11 +6,11 @@ import {
   BAITS, BRACKET, FIELD, FONT, LINES, MARKET, PALETTE, RODS, SEASON, SPOTS, TIDE_BANDS,
 } from './config.js';
 import { SPECIES, speciesById } from './fish.js';
-import { titleFor, nextTier } from './bracket.js';
+import { titleFor, nextTier, purseFor, nextPrize } from './bracket.js';
 import { money, moneyShort, oddsBelowWholesale, oddsTable, auctionEV, auctionRange, wholesale } from './market.js';
 import { DEPTH_NAMES, depthZone, rodOf, lineOf, spotOf, STRIKE_MAX, strikeBonus } from './fishing.js';
 import { bestBaitFor, journalMissing, journalRows } from './journal.js';
-import { WEATHER_TIDE } from './tides.js';
+import { WEATHER_TIDE, spotSpeciesWeight } from './tides.js';
 import {
   SCENE, bar, button, chip, drawAmbientFish, drawBed, drawBobber, drawDock, drawFish, drawLine,
   drawLilies, drawReeds, drawRipples, drawRod, drawSky, drawSplash, drawVignette, drawWater, panel,
@@ -138,7 +138,8 @@ export function drawTitle(ctx, game, frame) {
   }
   ctx.restore();
 
-  const rect = { x: 460, y: 386, w: 360, h: 58 };
+  const rect = { x: 400, y: 386, w: 340, h: 58 };
+  if (hitButton(ctx, frame, 'profile', { x: 760, y: 386, w: 230, h: 58 }, 'PROFILE', { fill: PALETTE.ink, size: 18 })) return 'profile';
   if (hitButton(ctx, frame, 'start', rect, 'SET OUT', { fill: PALETTE.accent, size: 20 })) return 'start';
   text(ctx, 'SPACE / CLICK TO CAST · HOLD TO REEL · ENTER TO CONTINUE · M FOR SOUND', 640, 474, {
     size: 11, weight: 700, align: 'center', color: PALETTE.muted, tracking: 1,
@@ -370,18 +371,9 @@ function dayNote(game) {
 function speciesListForSpot(spotId) {
   const result = [];
   for (const species of SPECIES) {
-    if (spotSpecies(species.id, spotId) > 0) result.push(species);
+    if (spotSpeciesWeight(spotId, species.id) > 0) result.push(species);
   }
   return result;
-}
-
-function spotSpecies(speciesId, spotId) {
-  const table = {
-    reed: { minnow: 6, perch: 4, bream: 2, carp: 1 },
-    jetty: { bream: 5, pike: 3, eel: 2, flounder: 2, perch: 1 },
-    hole: { carp: 4, pike: 3, eel: 3, sturgeon: 2, flounder: 2 },
-  };
-  return table[spotId]?.[speciesId] ?? 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -674,8 +666,9 @@ export function drawJournal(ctx, game, frame) {
   panelTitle(ctx, 'SPECIES CAUGHT', 48, 122, `${rows.length} OF ${rows.length + missing.length} SPECIES · ${journal.fish} FISH · ${journal.kg.toFixed(1)} KG`);
   rule(ctx, 48, 138, 612, 138, PALETTE.rule, 1);
   if (!rows.length) wrapText(ctx, 'Nothing in the book yet. Land a fish and it is written here.', 48, 168, 540, { size: 13, weight: 600, color: PALETTE.muted });
+  const pitch = rows.length > 8 ? 28 : 40;
   rows.forEach(([species, count], index) => {
-    const y = 160 + index * 40;
+    const y = 160 + index * pitch;
     drawFish(ctx, species.id, 84, y - 6, 56, 1, index * 0.9, { wiggle: 0.5 });
     text(ctx, species.name, 124, y, { size: 14, weight: 900 });
     text(ctx, `× ${count}`, 124, y + 16, { size: 10, weight: 800, color: PALETTE.accent, font: FONT.num });
@@ -684,7 +677,7 @@ export function drawJournal(ctx, game, frame) {
     text(ctx, bait ? `BITES ${BAITS.find((entry) => entry.id === bait.baitId)?.name ?? ''} ${bait.mult}×` : 'NO BAIT PULLS IT', 612, y + 16, {
       size: 10, weight: 800, align: 'right', color: PALETTE.muted,
     });
-    rule(ctx, 48, y + 26, 612, y + 26, '#eee5d2', 1);
+    if (pitch === 40) rule(ctx, 48, y + 26, 612, y + 26, '#eee5d2', 1);
   });
   if (missing.length) {
     text(ctx, 'STILL OUT THERE', 48, 500, { size: 10, weight: 800, tracking: 2, color: PALETTE.muted });
@@ -774,8 +767,9 @@ export function drawMarket(ctx, game, frame) {
     ctx.fillStyle = reached ? PALETTE.ink : '#efe6d2';
     ctx.fillRect(48, y, 380, 20);
     text(ctx, tier.name, 56, y + 14, { size: 10, weight: 800, color: reached ? PALETTE.paper : PALETTE.muted });
-    text(ctx, `${tier.at}`, 420, y + 14, { size: 10, weight: 800, align: 'right', color: reached ? PALETTE.accent2 : PALETTE.muted, font: FONT.num });
+    text(ctx, `${tier.at} · ${money(tier.prize)}`, 420, y + 14, { size: 10, weight: 800, align: 'right', color: reached ? PALETTE.accent2 : PALETTE.muted, font: FONT.num });
   });
+  text(ctx, `PURSE ${money(purseFor(title.index))} PAID AT THE CLOSE`, 48, 668, { size: 10, weight: 800, color: PALETTE.muted });
 
   // The two cards.
   const wholesaleAmount = wholesale(MARKET.wholesaleLot);
@@ -966,15 +960,17 @@ export function drawProof(ctx, game, frame) {
     ['CASH', money(game.cash)],
     ['FORK', money(forkTotal)],
     ['GEAR', money(gearSpend)],
+    ['PURSE', money(purseFor(title.index))],
     ['FISH', `${game.seasonLog.length}`],
     ['SCALE', `${totalKg.toFixed(1)} kg`],
     ['BEST AUCTION', bestAuction ? money(bestAuction) : 'NONE'],
+    ['ORDERS', `${wholesaleDays.length} W · ${auctionDays.length} A`],
   ];
   stats.forEach(([label, value], index) => {
-    const x = 48 + (index % 3) * 192;
-    const y = 244 + Math.floor(index / 3) * 46;
+    const x = 48 + (index % 4) * 144;
+    const y = 244 + Math.floor(index / 4) * 46;
     text(ctx, label, x, y, { size: 9, weight: 800, color: '#b9c8c6', tracking: 2 });
-    text(ctx, value, x, y + 20, { size: 17, weight: 900, color: PALETTE.paper, font: FONT.num });
+    text(ctx, value, x, y + 20, { size: 15, weight: 900, color: PALETTE.paper, font: FONT.num });
   });
 
   // Bracket ladder.
@@ -986,8 +982,9 @@ export function drawProof(ctx, game, frame) {
     ctx.fillStyle = reached ? PALETTE.ink : '#efe6d2';
     ctx.fillRect(668, y, 564, 20);
     text(ctx, tier.name, 676, y + 14, { size: 10, weight: 800, color: reached ? PALETTE.paper : PALETTE.muted });
-    text(ctx, `${tier.at}`, 1224, y + 14, { size: 10, weight: 800, align: 'right', color: reached ? PALETTE.accent2 : PALETTE.muted, font: FONT.num });
+    text(ctx, `${tier.at} · ${money(tier.prize)}`, 1224, y + 14, { size: 10, weight: 800, align: 'right', color: reached ? PALETTE.accent2 : PALETTE.muted, font: FONT.num });
   });
+  text(ctx, `PURSE ${money(purseFor(title.index))} PAID AT THE CLOSE`, 668, 334, { size: 9, weight: 800, color: PALETTE.muted, tracking: 1 });
 
   // Itemised ledger.
   panel(ctx, 28, 362, 1224, 250, { fill: '#fffdf6', border: PALETTE.ink, lw: 2.5, shadow: false });
@@ -1026,5 +1023,77 @@ export function drawProof(ctx, game, frame) {
   });
   const rect = { x: 904, y: 628, w: 348, h: 60 };
   if (hitButton(ctx, frame, 'restart', rect, 'FISH ANOTHER SEASON', { fill: PALETTE.accent, size: 16 })) action = 'restart';
+  return action;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Profile
+
+export function drawProfile(ctx, game, frame) {
+  let action = null;
+  paperBackground(ctx);
+  header(ctx, game, 'PROFILE · THE FISHER');
+  const title = titleFor(game.hooks, game.scale);
+  const purse = purseFor(title.index);
+  const latest = game.latestSeason;
+
+  // The latest closed season, kept in this browser.
+  panel(ctx, 28, 96, 380, 306, { fill: PALETTE.ink, border: PALETTE.ink, lw: 2, shadow: false });
+  text(ctx, 'LATEST PROFILE', 48, 124, { size: 11, weight: 800, color: '#b9c8c6', tracking: 3 });
+  if (latest) {
+    text(ctx, latest.title, 48, 170, { size: 26, weight: 900, color: PALETTE.paper, font: FONT.serif });
+    [
+      ['CASH', money(latest.cash)],
+      ['PURSE', money(latest.purse ?? 0)],
+      ['BRACKET', `${latest.score} PTS`],
+      ['CLOSED', `DAY ${latest.day}`],
+    ].forEach(([label, value], index) => {
+      const y = 204 + index * 44;
+      text(ctx, label, 48, y, { size: 9, weight: 800, color: '#b9c8c6', tracking: 2 });
+      text(ctx, value, 48, y + 20, { size: 19, weight: 900, color: PALETTE.paper, font: FONT.num });
+    });
+  } else {
+    wrapText(ctx, 'No season closed yet. The first one you finish is kept here.', 48, 156, 320, { size: 12, weight: 600, color: '#b9c8c6', lineHeight: 17 });
+  }
+
+  // This season, so far.
+  panel(ctx, 28, 418, 380, 198, { fill: '#fffdf6', border: PALETTE.rule, lw: 1.5, shadow: false });
+  panelTitle(ctx, 'THIS SEASON', 48, 444, `DAY ${game.day} OF ${SEASON.days}`);
+  [
+    ['CASH', money(game.cash)],
+    ['TITLE', title.name],
+    ['PURSE', money(purse)],
+    ['BRACKET', `${title.score} PTS`],
+  ].forEach(([label, value], index) => {
+    const y = 470 + index * 34;
+    text(ctx, label, 48, y, { size: 9, weight: 800, color: PALETTE.muted, tracking: 2 });
+    text(ctx, value, 388, y, { size: 14, weight: 900, align: 'right', font: index === 1 ? FONT.serif : FONT.num });
+  });
+
+  // The roster: every species, caught or not.
+  panel(ctx, 424, 96, 828, 398, { fill: '#fffdf6', border: PALETTE.ink, lw: 2.5, shadow: false });
+  const caught = journalRows(game.journal).length;
+  panelTitle(ctx, 'ROSTER', 444, 122, `${SPECIES.length} SPECIES · ${caught} IN THE BOOK`);
+  SPECIES.forEach((species, index) => {
+    const x = 444 + (index % 3) * 268;
+    const y = 152 + Math.floor(index / 3) * 84;
+    const count = game.journal.species[species.id] ?? 0;
+    panel(ctx, x, y, 252, 72, { fill: count ? '#eef4ec' : '#f2eee2', border: count ? PALETTE.good : PALETTE.rule, lw: 1.2, shadow: false });
+    drawFish(ctx, species.id, x + 40, y + 34, 44, 1, index * 0.7, { wiggle: 0.4 });
+    text(ctx, species.name, x + 78, y + 22, { size: 11, weight: 900 });
+    text(ctx, count ? `× ${count}` : 'NOT YET', x + 78, y + 38, { size: 9, weight: 800, color: count ? PALETTE.accent : PALETTE.muted, font: FONT.num });
+    text(ctx, `${species.tide} · TIER ${species.tier}`, x + 78, y + 54, { size: 8, weight: 700, color: PALETTE.muted });
+  });
+
+  // The bracket purse.
+  panel(ctx, 424, 510, 828, 106, { fill: PALETTE.paper2, border: PALETTE.rule, lw: 1.5, shadow: false });
+  panelTitle(ctx, 'BRACKET PURSE', 444, 536, 'PAID AT THE SEASON CLOSE');
+  text(ctx, title.name, 444, 572, { size: 18, weight: 900, font: FONT.serif });
+  text(ctx, money(purse), 1232, 572, { size: 22, weight: 900, align: 'right', font: FONT.num, color: PALETTE.accent });
+  const next = nextPrize(title.index);
+  text(ctx, next === null ? 'TOP TIER REACHED · THE FULL PURSE IS YOURS' : `THE NEXT TIER PAYS ${money(next)} MORE`, 444, 596, { size: 10, weight: 700, color: PALETTE.muted });
+
+  const rect = { x: 424, y: 628, w: 828, h: 56 };
+  if (hitButton(ctx, frame, 'profileBack', rect, 'BACK', { fill: PALETTE.ink, size: 16 })) action = 'profileBack';
   return action;
 }

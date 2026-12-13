@@ -66,9 +66,9 @@ export function makeTable(day, sky, unlockedSpecies) {
 
 /** How strongly a spot favours a species: spot weights are in SPOTS' table below. */
 const SPOT_SPECIES = {
-  reed: { minnow: 6, perch: 4, bream: 2, carp: 1 },
-  jetty: { bream: 5, pike: 3, eel: 2, flounder: 2, perch: 1 },
-  hole: { carp: 4, pike: 3, eel: 3, sturgeon: 2, flounder: 2 },
+  reed: { minnow: 6, perch: 4, bream: 2, carp: 1, roach: 5, tench: 2 },
+  jetty: { bream: 5, pike: 3, eel: 2, flounder: 2, perch: 1, tench: 4, gar: 2 },
+  hole: { carp: 4, pike: 3, eel: 3, sturgeon: 2, flounder: 2, gar: 3, ray: 3 },
 };
 
 export function spotSpeciesWeight(spotId, speciesId) {

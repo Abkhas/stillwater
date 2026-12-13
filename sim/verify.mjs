@@ -2,15 +2,16 @@
 // number the screens show against the exact identities it claims. Run: node sim/verify.mjs
 // It exits non-zero on any failure; target is 0 failures.
 
-import { MARKET, SEASON, TIDE_BANDS, BRACKET, RODS, LINES } from '../game/src/config.js';
+import { MARKET, SEASON, TIDE_BANDS, BRACKET, RODS, LINES, BAITS, SPOTS } from '../game/src/config.js';
 import {
   auction, auctionCdf, auctionEV, auctionPerKg, auctionRange, money, oddsBelowWholesale,
   oddsTable, wholesale, ghostBeaten, makeGhost,
 } from '../game/src/market.js';
-import { makeTable, daySky, emptyPlan, planCells, spotSlate } from '../game/src/tides.js';
-import { bracketScore, titleFor, nextTier, tiers } from '../game/src/bracket.js';
+import { makeTable, daySky, emptyPlan, planCells, spotSlate, spotSpeciesWeight } from '../game/src/tides.js';
+import { bracketScore, titleFor, nextTier, tiers, purseFor, nextPrize } from '../game/src/bracket.js';
 import { createRandom } from "../game/src/rng.js";
 import { SPECIES } from '../game/src/fish.js';
+import { emptyJournal, journalMissing } from '../game/src/journal.js';
 import { beginCast, stepCast, rodOf, lineOf } from '../game/src/fishing.js';
 import { SCRIPT } from '../game/src/shots.js';
 
@@ -88,6 +89,14 @@ check('ghost keeps the best', ghostBeaten(beaten, 240, 4).amount === 250);
 
 const sky = daySky(createRandom(7), 1);
 const unlocked = new Set(SPECIES.map((species) => species.id));
+
+// The roster: twelve species, each reachable by a spot and pulled by a bait.
+check('the roster has twelve species', SPECIES.length === 12, `${SPECIES.length}`);
+check('species ids are unique', new Set(SPECIES.map((species) => species.id)).size === SPECIES.length);
+check('every species has a spot', SPECIES.every((species) => SPOTS.some((spot) => spotSpeciesWeight(spot.id, species.id) > 0)));
+check('every species is pulled by a bait', SPECIES.every((species) => BAITS.some((bait) => (bait.targets[species.id] ?? 0) > 0)));
+check('every bait target is a species', BAITS.every((bait) => Object.keys(bait.targets).every((id) => SPECIES.some((species) => species.id === id))));
+check('the journal starts empty of all twelve', journalMissing(emptyJournal()).length === 12);
 const table = makeTable(1, sky, unlocked);
 check('the table is 6 casts x 3 bands', table.length === SEASON.casts && table.every((column) => column.length === TIDE_BANDS.length));
 check('every cell has height, flow and stars', table.every((column) => column.every((cell) => Number.isFinite(cell.height) && Number.isFinite(cell.flow) && cell.stars >= 0 && cell.stars <= 5)));
@@ -115,6 +124,14 @@ for (const tier of BRACKET) {
 }
 check('next tier after the first is the second', nextTier(0)?.name === BRACKET[1].name);
 check('no tier after the last', nextTier(BRACKET.length - 1) === null);
+
+// The bracket purse: each tier pays more, and the purse is every prize up to the title.
+check('each tier pays more than the last', BRACKET.every((tier, index) => index === 0 || tier.prize > BRACKET[index - 1].prize));
+check('the purse is every prize up to the title', BRACKET.every((tier, index) => purseFor(index) === BRACKET.slice(0, index + 1).reduce((sum, entry) => sum + entry.prize, 0)));
+check('the purse at the first tier is nothing', purseFor(0) === 0);
+check('the top purse is every prize', purseFor(BRACKET.length - 1) === BRACKET.reduce((sum, tier) => sum + tier.prize, 0));
+check('the next prize after the first is the second tier', nextPrize(0) === BRACKET[1].prize);
+check('no next prize at the top', nextPrize(BRACKET.length - 1) === null);
 
 // --- The cast and the fight -----------------------------------------------------------------
 

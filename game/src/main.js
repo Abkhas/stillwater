@@ -2,21 +2,21 @@
 // live in the modules it imports; this file is the conductor.
 
 import {
-  BAITS, BEST_KEY, LINES, MARKET, RODS, SEASON, SPOTS, STEP,
+  BAITS, BEST_KEY, LATEST_KEY, LINES, MARKET, RODS, SEASON, SPOTS, STEP,
 } from './config.js';
 import { createRandom } from './rng.js';
 import { daySky, emptyPlan, makeTable } from './tides.js';
 import { SPECIES } from './fish.js';
 import { beginCast, rodOf, stepCast } from './fishing.js';
 import { auction, ghostBeaten, makeGhost, wholesale } from './market.js';
-import { titleFor } from './bracket.js';
+import { titleFor, purseFor } from './bracket.js';
 import { emptyJournal, noteCatch, noteStreak } from './journal.js';
 import { applyShot } from './shots.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
 import { beginFrame, fitCanvas } from './render.js';
 import {
-  drawFishing, drawJournal, drawMarket, drawPlanner, drawProof, drawShop, drawTitle,
+  drawFishing, drawJournal, drawMarket, drawPlanner, drawProfile, drawProof, drawShop, drawTitle,
 } from './ui.js';
 
 const canvas = document.getElementById('game');
@@ -43,6 +43,23 @@ function loadBest() {
 function saveBest(season) {
   try {
     localStorage.setItem(BEST_KEY, JSON.stringify(season));
+  } catch {
+    // A private window may refuse storage; the season still plays.
+  }
+}
+
+function loadLatest() {
+  try {
+    const raw = localStorage.getItem(LATEST_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLatest(season) {
+  try {
+    localStorage.setItem(LATEST_KEY, JSON.stringify(season));
   } catch {
     // A private window may refuse storage; the season still plays.
   }
@@ -79,6 +96,8 @@ function newGame() {
     wind: 1,
     time: 0,
     bestSeason: loadBest(),
+    latestSeason: loadLatest(),
+    profileBack: 'title',
     journal: emptyJournal(),
   };
 }
@@ -263,10 +282,14 @@ function buy(kind, id) {
 function nextDay() {
   if (game.day >= SEASON.days) {
     const title = titleFor(game.hooks, game.scale);
+    const purse = purseFor(title.index);
+    const latest = { cash: game.cash, title: title.name, score: title.score, purse, day: game.day };
+    saveLatest(latest);
+    game.latestSeason = latest;
     const best = loadBest();
     if (!best || game.cash > best.cash) {
-      saveBest({ cash: game.cash, title: title.name, score: title.score });
-      game.bestSeason = { cash: game.cash, title: title.name, score: title.score };
+      saveBest({ cash: game.cash, title: title.name, score: title.score, purse });
+      game.bestSeason = { cash: game.cash, title: title.name, score: title.score, purse };
     }
     game.screen = 'proof';
     announce(`Season closed. ${title.name}.`);
@@ -278,7 +301,7 @@ function nextDay() {
 
 function restart() {
   const fresh = newGame();
-  Object.assign(game, fresh, { bestSeason: game.bestSeason });
+  Object.assign(game, fresh, { bestSeason: game.bestSeason, latestSeason: game.latestSeason });
   game.screen = 'title';
   announce('A new season. Set out.');
 }
@@ -327,6 +350,13 @@ function handleAction(action) {
     audio.sfx.click();
   } else if (action === 'back') {
     game.screen = 'planner';
+    audio.sfx.click();
+  } else if (action === 'profile') {
+    game.profileBack = game.screen;
+    game.screen = 'profile';
+    audio.sfx.click();
+  } else if (action === 'profileBack') {
+    game.screen = game.profileBack ?? 'title';
     audio.sfx.click();
   } else if (action === 'restart') {
     restart();
@@ -381,6 +411,7 @@ function render(time) {
     case 'shop': action = drawShop(ctx, game, frame); break;
     case 'journal': action = drawJournal(ctx, game, frame); break;
     case 'proof': action = drawProof(ctx, game, frame); break;
+    case 'profile': action = drawProfile(ctx, game, frame); break;
     default: break;
   }
   input.setRegions(regions);
