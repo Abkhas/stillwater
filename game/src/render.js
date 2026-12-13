@@ -244,6 +244,39 @@ function poly(ctx, points, color) {
   ctx.restore();
 }
 
+/** A low island on the far bank: a hill, two pines and a cabin with a warm window. */
+function drawIsland(ctx, time) {
+  ctx.save();
+  ctx.fillStyle = '#5e8a78';
+  ctx.beginPath();
+  ctx.moveTo(752, SCENE.surface);
+  ctx.quadraticCurveTo(818, 238, 902, 230);
+  ctx.quadraticCurveTo(982, 234, 1024, SCENE.surface);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#3f6b5c';
+  for (const [x, h] of [[858, 44], [882, 34]]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 240);
+    ctx.lineTo(x + 12, 240 - h);
+    ctx.lineTo(x + 24, 240);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = '#6b4a2c';
+  ctx.fillRect(912, 222, 26, 16);
+  ctx.fillStyle = '#a06f3f';
+  ctx.beginPath();
+  ctx.moveTo(906, 222);
+  ctx.lineTo(925, 208);
+  ctx.lineTo(944, 222);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = `rgba(255,214,140,${0.65 + 0.25 * Math.sin(time * 1.7)})`;
+  ctx.fillRect(920, 228, 7, 6);
+  ctx.restore();
+}
+
 /** The sky for a day's weather. Bright in every weather, just differently bright. */
 export function drawSky(ctx, weather, time) {
   const skies = {
@@ -308,6 +341,7 @@ export function drawSky(ctx, weather, time) {
   ctx.restore();
 
   for (const hill of HILLS) poly(ctx, hill.points, hill.color);
+  drawIsland(ctx, time);
 }
 
 /** The water: surface line, drifting wave strokes, light shafts, motes and the deep gradient. */
@@ -319,6 +353,29 @@ export function drawWater(ctx, time, options = {}) {
   gradient.addColorStop(1, PALETTE.water3);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, SCENE.surface, FIELD.width, FIELD.height - SCENE.surface);
+
+  // Sun glitter: short bright dashes riding the swell.
+  ctx.save();
+  for (let index = 0; index < 26; index += 1) {
+    const x = (index * 53.7 * 13.1 + Math.sin(time * 0.7 + index) * 18) % FIELD.width;
+    const y = SCENE.surface + 6 + ((index * 37) % 120);
+    const twinkle = 0.25 + 0.55 * Math.abs(Math.sin(time * 1.6 + index * 2.3));
+    ctx.fillStyle = `rgba(255,255,235,${twinkle * (1 - (y - SCENE.surface) / 160)})`;
+    ctx.fillRect(x, y, 10 + (index % 3) * 5, 2);
+  }
+  ctx.restore();
+
+  // The surface line itself: a bright seam with broken highlights.
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,240,0.5)';
+  ctx.fillRect(0, SCENE.surface - 1, FIELD.width, 2.5);
+  for (let index = 0; index < 40; index += 1) {
+    const x = index * 34 + Math.sin(time * 1.3 + index * 0.7) * 8;
+    const alpha = 0.12 + 0.14 * Math.sin(time * 2 + index);
+    ctx.fillStyle = `rgba(255,255,240,${Math.max(0.04, alpha)})`;
+    ctx.fillRect(x, SCENE.surface, 12 + (index % 4) * 7, 1.5);
+  }
+  ctx.restore();
 
   // Light shafts.
   ctx.save();
@@ -490,6 +547,14 @@ export function drawBobber(ctx, x, y, time, dip = 0) {
   ctx.moveTo(x, yy - 10);
   ctx.lineTo(x, yy - 18);
   ctx.stroke();
+  ctx.fillStyle = PALETTE.accent2;
+  ctx.beginPath();
+  ctx.arc(x, yy - 19, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath();
+  ctx.ellipse(x - 2.4, yy - 6.5, 2.4, 1.5, -0.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -519,6 +584,14 @@ export function drawSplash(ctx, x, y, time, strength) {
     ctx.arc(x + dx, y + dy, 3.4 * (1 - phase * 0.5), 0, Math.PI * 2);
     ctx.fill();
   }
+  // A ring spreading where the splash lands.
+  ctx.globalAlpha = 1;
+  const ring = (time * 1.6) % 1;
+  ctx.strokeStyle = 'rgba(234,248,244,0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 10 + ring * 36, 2.5 + ring * 7, 0, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -545,6 +618,52 @@ export function drawReeds(ctx, time) {
       ctx.fill();
     }
   }
+  ctx.restore();
+}
+
+/** Lily pads and one flower, drifting in the near water. */
+export function drawLilies(ctx, time) {
+  ctx.save();
+  const pads = [
+    [166, 560, 26, 0.3], [214, 596, 18, 1.2], [1090, 548, 30, 2.1], [1142, 588, 20, 0.8], [1046, 602, 16, 1.7],
+  ];
+  for (const [x, y, radius, phase] of pads) {
+    const drift = Math.sin(time * 0.6 + phase) * 4;
+    ctx.fillStyle = '#3f8f5e';
+    ctx.beginPath();
+    ctx.ellipse(x + drift, y, radius, radius * 0.45, 0, 0.25, Math.PI * 2 + 0.05);
+    ctx.lineTo(x + drift, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(23,37,43,0.18)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x + drift, y, radius * 0.7, radius * 0.3, 0, Math.PI * 0.2, Math.PI * 1.1);
+    ctx.stroke();
+  }
+  const fx = 1090 + Math.sin(time * 0.6 + 2.1) * 4;
+  ctx.fillStyle = '#f7c6d0';
+  for (let petal = 0; petal < 6; petal += 1) {
+    const angle = petal * (Math.PI / 3) + time * 0.1;
+    ctx.beginPath();
+    ctx.ellipse(fx + Math.cos(angle) * 6, 544 + Math.sin(angle) * 4, 6, 3.4, angle, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = PALETTE.accent2;
+  ctx.beginPath();
+  ctx.arc(fx, 544, 3.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A soft dark edge, drawn after the scene and before the HUD, to focus the lake. */
+export function drawVignette(ctx) {
+  const gradient = ctx.createRadialGradient(640, 360, 320, 640, 360, 760);
+  gradient.addColorStop(0, 'rgba(8,26,30,0)');
+  gradient.addColorStop(1, 'rgba(8,26,30,0.22)');
+  ctx.save();
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   ctx.restore();
 }
 

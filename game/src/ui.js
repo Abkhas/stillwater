@@ -11,8 +11,8 @@ import { money, moneyShort, oddsBelowWholesale, oddsTable, auctionEV, auctionRan
 import { DEPTH_NAMES, depthZone, rodOf, lineOf, spotOf } from './fishing.js';
 import {
   SCENE, bar, button, chip, drawAmbientFish, drawBed, drawBobber, drawDock, drawFish, drawLine,
-  drawReeds, drawRipples, drawRod, drawSky, drawSplash, drawWater, panel, rule, stamp, stars, text,
-  wrapText,
+  drawLilies, drawReeds, drawRipples, drawRod, drawSky, drawSplash, drawVignette, drawWater, panel,
+  rule, stamp, stars, text, wrapText,
 } from './render.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -67,6 +67,37 @@ function formatPoints(points) {
   return `${points}`;
 }
 
+/** Two dragonflies weaving over the water; pure decoration. */
+function drawDragonflies(ctx, time) {
+  for (let index = 0; index < 2; index += 1) {
+    const x = 430 + index * 520 + Math.sin(time * 0.9 + index * 2) * 60;
+    const y = 352 + index * 44 + Math.sin(time * 1.7 + index) * 14;
+    const flap = Math.sin(time * 26 + index) * 0.5 + 0.6;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = 'rgba(23,37,43,0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-10, 0);
+    ctx.lineTo(8, 0);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(-2, side * 5 * flap, 7, 2.4, side * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(4, side * 4 * flap, 6, 2, side * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = PALETTE.ink;
+    ctx.beginPath();
+    ctx.arc(8, 0, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Title
 
@@ -77,6 +108,9 @@ export function drawTitle(ctx, game, frame) {
   drawAmbientFish(ctx, frame.time);
   drawDock(ctx, frame.time);
   drawReeds(ctx, frame.time);
+  drawLilies(ctx, frame.time);
+  drawDragonflies(ctx, frame.time);
+  drawVignette(ctx);
 
   const box = { x: 250, y: 96, w: 780, h: 420 };
   panel(ctx, box.x, box.y, box.w, box.h, { fill: PALETTE.paper, border: PALETTE.ink, lw: 4 });
@@ -89,6 +123,18 @@ export function drawTitle(ctx, game, frame) {
     'Climb the bracket from Ditch Minnow to Tidekeeper.',
   ];
   lines.forEach((line, index) => text(ctx, line, 640, 288 + index * 24, { size: 15, weight: 500, align: 'center', color: PALETTE.ink }));
+
+  // A little tide ornament under the copy.
+  ctx.save();
+  ctx.strokeStyle = PALETTE.accent2;
+  ctx.lineWidth = 2;
+  for (let index = 0; index < 3; index += 1) {
+    ctx.beginPath();
+    ctx.moveTo(560 + index * 40, 358);
+    ctx.quadraticCurveTo(570 + index * 40, 352, 580 + index * 40, 358);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   const rect = { x: 460, y: 386, w: 360, h: 58 };
   if (hitButton(ctx, frame, 'start', rect, 'SET OUT', { fill: PALETTE.accent, size: 20 })) return 'start';
@@ -183,6 +229,47 @@ export function drawPlanner(ctx, game, frame) {
   panelTitle(ctx, 'TODAY', 812, 120);
   text(ctx, `${game.weather.toUpperCase()} · WIND ${game.wind.toFixed(1)} KT`, 812, 144, { size: 13, weight: 800 });
   text(ctx, dayNote(game), 812, 164, { size: 10, weight: 600, color: PALETTE.muted });
+  // The day's tide curve at a glance, and the moon.
+  const curve = game.table.map((cells, index) => cells[game.plan[index] >= 0 ? game.plan[index] : 1].height);
+  const lo = Math.min(...curve);
+  const hi = Math.max(...curve);
+  ctx.save();
+  ctx.strokeStyle = PALETTE.accent;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  curve.forEach((height, index) => {
+    const cx = 1096 + index * 20;
+    const cy = 160 - ((height - lo) / Math.max(0.1, hi - lo)) * 38;
+    if (index === 0) ctx.moveTo(cx, cy);
+    else ctx.lineTo(cx, cy);
+  });
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.accent;
+  curve.forEach((height, index) => {
+    const cx = 1096 + index * 20;
+    const cy = 160 - ((height - lo) / Math.max(0.1, hi - lo)) * 38;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+  text(ctx, 'TIDE', 1096, 178, { size: 8, weight: 800, color: PALETTE.muted, tracking: 1.5 });
+  // Moon phase: it waxes across the seven days.
+  const phase = (game.day - 1) / SEASON.days;
+  ctx.save();
+  ctx.fillStyle = '#f4ead6';
+  ctx.strokeStyle = PALETTE.rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(1232, 132, 17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = PALETTE.ink;
+  ctx.beginPath();
+  ctx.arc(1232 + Math.cos(phase * Math.PI) * 10, 132, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
   // Spots.
   panel(ctx, 796, 198, 456, 152, { fill: '#fffdf6', border: PALETTE.rule, lw: 1.5, shadow: false });
@@ -301,6 +388,9 @@ export function drawFishing(ctx, game, frame) {
   drawAmbientFish(ctx, time);
   drawDock(ctx, time);
   drawReeds(ctx, time);
+  drawLilies(ctx, time);
+  drawDragonflies(ctx, time);
+  drawVignette(ctx);
 
   const cast = game.cast;
   const tip = { x: 320, y: 296 };
@@ -312,6 +402,16 @@ export function drawFishing(ctx, game, frame) {
   text(ctx, `DAY ${game.day} / ${SEASON.days}`, 28, 36, { size: 16, weight: 900 });
   text(ctx, `CAST ${Math.min(game.castIndex + 1, SEASON.casts)} / ${SEASON.casts}`, 28, 56, { size: 11, weight: 700, color: PALETTE.muted });
   chip(ctx, game.weather.toUpperCase(), 200, 26, { fill: PALETTE.accent2, color: PALETTE.ink, size: 10 });
+  // Six cast pips: spent, current, still to come.
+  for (let index = 0; index < SEASON.casts; index += 1) {
+    ctx.beginPath();
+    ctx.arc(204 + index * 18, 54, 4, 0, Math.PI * 2);
+    ctx.fillStyle = index < game.castIndex ? PALETTE.accent : index === game.castIndex ? PALETTE.accent2 : '#d9cdb5';
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
 
   panel(ctx, 330, 12, 620, 52, { fill: PALETTE.paper, border: PALETTE.ink, lw: 2 });
   const title = titleFor(game.hooks, game.scale);
@@ -436,6 +536,20 @@ export function drawFishing(ctx, game, frame) {
     ctx.strokeStyle = PALETTE.good;
     ctx.lineWidth = 2;
     ctx.strokeRect(meterX + safeLo * meterW, 562, (safeHi - safeLo) * meterW, 20);
+    // The safe band's edges, labelled, with tension ticks under the meter.
+    text(ctx, `${rod.band[0]}`, meterX + safeLo * meterW, 558, { size: 8, weight: 800, align: 'center', color: PALETTE.good });
+    text(ctx, `${rod.band[1]}`, meterX + safeHi * meterW, 558, { size: 8, weight: 800, align: 'center', color: PALETTE.good });
+    ctx.save();
+    ctx.strokeStyle = 'rgba(23,37,43,0.35)';
+    ctx.lineWidth = 1;
+    for (let tick = 0; tick <= 110; tick += 10) {
+      const tx = meterX + (tick / 112) * meterW;
+      ctx.beginPath();
+      ctx.moveTo(tx, 584);
+      ctx.lineTo(tx, tick % 50 === 0 ? 590 : 588);
+      ctx.stroke();
+    }
+    ctx.restore();
     const tensionX = meterX + Math.min(1, fight.tension / 112) * meterW;
     ctx.fillStyle = fight.tension > line.snap ? PALETTE.bad : fight.inBand ? PALETTE.good : PALETTE.warn;
     ctx.fillRect(meterX, 562, Math.min(meterW, fight.tension / 112 * meterW), 20);
@@ -455,6 +569,10 @@ export function drawFishing(ctx, game, frame) {
     text(ctx, `${Math.round(fight.tension)}`, 934, 578, { size: 13, weight: 900, align: 'right', font: FONT.num });
     text(ctx, 'LANDING', 346, 604, { size: 10, weight: 800, tracking: 2 });
     bar(ctx, 430, 594, 400, 12, fight.progress / 100, { fill: PALETTE.accent, track: '#efe6d2', border: PALETTE.ink });
+    for (let tick = 1; tick < 10; tick += 1) {
+      ctx.fillStyle = 'rgba(23,37,43,0.25)';
+      ctx.fillRect(430 + tick * 40, 595, 1, 10);
+    }
     text(ctx, `${Math.round(fight.progress)}%`, 840, 604, { size: 12, weight: 900, font: FONT.num });
     text(ctx, fight.holding ? 'REELING' : 'EASING', 934, 604, { size: 10, weight: 800, align: 'right', color: fight.holding ? PALETTE.accent : PALETTE.muted });
     text(ctx, 'HOLD TO REEL · RELEASE TO EASE · KEEP THE NEEDLE IN THE GREEN', 640, 628, {
