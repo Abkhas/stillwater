@@ -730,6 +730,7 @@ export function drawProof(ctx, game, frame) {
   const gearSpend = game.payouts.filter((entry) => entry.choice === 'gear').reduce((sum, entry) => sum + entry.amount, 0);
   const auctionDays = game.payouts.filter((entry) => entry.choice === 'auction');
   const wholesaleDays = game.payouts.filter((entry) => entry.choice === 'wholesale');
+  const bestAuction = auctionDays.reduce((best, entry) => Math.max(best, entry.amount), 0);
 
   // Verdict.
   panel(ctx, 28, 96, 604, 250, { fill: PALETTE.ink, border: PALETTE.ink, lw: 2, shadow: false });
@@ -744,7 +745,7 @@ export function drawProof(ctx, game, frame) {
     ['GEAR', money(gearSpend)],
     ['FISH', `${game.seasonLog.length}`],
     ['SCALE', `${totalKg.toFixed(1)} kg`],
-    ['BEST AUCTION', game.ghost.amount ? money(game.ghost.amount) : 'NONE'],
+    ['BEST AUCTION', bestAuction ? money(bestAuction) : 'NONE'],
   ];
   stats.forEach(([label, value], index) => {
     const x = 48 + (index % 3) * 192;
